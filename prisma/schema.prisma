@@ -1,0 +1,353 @@
+// Food Surplus Redistribution Platform
+// Prisma ORM schema (PostgreSQL + PostGIS)
+//
+// PostGIS note: `location` is a geography(Point,4326) column maintained by a
+// database trigger from latitude/longitude. It is declared as Unsupported so
+// Prisma Client never attempts to write it directly; the migration creates the
+// trigger and GiST indexes.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  DONOR
+  RECEIVER
+  VOLUNTEER
+  ADMIN
+}
+
+enum OrgType {
+  RESTAURANT
+  BAKERY
+  SUPERMARKET
+  CATERER
+  GROCERY
+  FOOD_BANK
+  SHELTER
+  COMMUNITY_FRIDGE
+  INDIVIDUAL
+  OTHER
+}
+
+enum OrgStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum FoodCategory {
+  BAKERY
+  PRODUCE
+  PREPARED_MEALS
+  DAIRY
+  MEAT_SEAFOOD
+  PANTRY
+  BEVERAGES
+  OTHER
+}
+
+enum FoodUnit {
+  KG
+  G
+  LITRES
+  ML
+  PORTIONS
+  MEALS
+  ITEMS
+  BOXES
+}
+
+enum ListingStatus {
+  AVAILABLE
+  PARTIALLY_CLAIMED
+  CLAIMED
+  PICKED_UP
+  EXPIRED
+  CANCELLED
+}
+
+enum ClaimStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  NO_SHOW
+}
+
+enum ReportTarget {
+  LISTING
+  USER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum NotificationType {
+  LISTING_CREATED
+  CLAIM_CREATED
+  CLAIM_CONFIRMED
+  CLAIM_COMPLETED
+  CLAIM_CANCELLED
+  CLAIM_EXPIRED
+  CLAIM_NO_SHOW
+  LISTING_EXPIRING
+  LISTING_EXPIRED
+  ORGANIZATION_APPROVED
+  ORGANIZATION_REJECTED
+  ACCOUNT_SUSPENDED
+  ACCOUNT_REACTIVATED
+  SYSTEM
+}
+
+model User {
+  id               String                                 @id @default(uuid()) @db.Uuid
+  name             String                                 @db.VarChar(120)
+  email            String                                 @unique @db.VarChar(255)
+  passwordHash     String
+  role             Role                                   @default(RECEIVER)
+  phone            String?                                @db.VarChar(30)
+  latitude         Float?                                 @db.DoublePrecision
+  longitude        Float?                                 @db.DoublePrecision
+  location         Unsupported("geography(Point, 4326)")?
+  radiusKm         Float                                  @default(5) @db.DoublePrecision
+  dietaryPrefs     String[]                               @default([])
+  emailNotifs      Boolean                                @default(true)
+  inAppNotifs      Boolean                                @default(true)
+  isSuspended      Boolean                                @default(false)
+  suspendedUntil   DateTime?                              @db.Timestamptz(3)
+  suspensionReason String?                                @db.Text
+  noShowCount      Int                                    @default(0)
+  lastLoginAt      DateTime?                              @db.Timestamptz(3)
+  createdAt        DateTime                               @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                               @updatedAt @db.Timestamptz(3)
+
+  organization          Organization?  @relation("OrganizationOwner")
+  reviewedOrganizations Organization[] @relation("OrganizationReviewer")
+  listings              Listing[]      @relation("DonorListings")
+  claims                Claim[]        @relation("ReceiverClaims")
+  reviewsGiven          Review[]       @relation("Reviewer")
+  reviewsReceived       Review[]       @relation("Reviewee")
+  reportsFiled          Report[]       @relation("Reporter")
+  reportsResolved       Report[]       @relation("Resolver")
+  notifications         Notification[]
+  refreshTokens         RefreshToken[]
+  impactAsDonor         ImpactRecord[] @relation("ImpactDonor")
+  impactAsReceiver      ImpactRecord[] @relation("ImpactReceiver")
+
+  @@index([role])
+  @@index([isSuspended])
+}
+
+model Organization {
+  id                 String    @id @default(uuid()) @db.Uuid
+  ownerId            String    @unique @db.Uuid
+  name               String    @db.VarChar(180)
+  type               OrgType
+  registrationNumber String?   @db.VarChar(80)
+  description        String?   @db.Text
+  address            String?   @db.VarChar(300)
+  contactEmail       String?   @db.VarChar(255)
+  contactPhone       String?   @db.VarChar(30)
+  website            String?   @db.VarChar(300)
+  documentUrl        String?   @db.VarChar(500)
+  status             OrgStatus @default(PENDING)
+  reviewNote         String?   @db.Text
+  reviewedById       String?   @db.Uuid
+  reviewedAt         DateTime? @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+
+  owner      User      @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  reviewedBy User?     @relation("OrganizationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  listings   Listing[]
+
+  @@index([status])
+  @@index([type])
+}
+
+model Listing {
+  id                   String                                 @id @default(uuid()) @db.Uuid
+  donorId              String                                 @db.Uuid
+  organizationId       String?                                @db.Uuid
+  title                String                                 @db.VarChar(160)
+  description          String?                                @db.Text
+  category             FoodCategory
+  quantity             Float                                  @db.DoublePrecision
+  quantityLeft         Float                                  @db.DoublePrecision
+  unit                 FoodUnit
+  dietaryTags          String[]                               @default([])
+  allergens            String[]                               @default([])
+  photoUrl             String?                                @db.VarChar(500)
+  latitude             Float                                  @db.DoublePrecision
+  longitude            Float                                  @db.DoublePrecision
+  location             Unsupported("geography(Point, 4326)")?
+  address              String?                                @db.VarChar(300)
+  pickupInstructions   String?                                @db.Text
+  pickupStart          DateTime                               @db.Timestamptz(3)
+  pickupEnd            DateTime                               @db.Timestamptz(3)
+  expiresAt            DateTime                               @db.Timestamptz(3)
+  status               ListingStatus                          @default(AVAILABLE)
+  isRecurring          Boolean                                @default(false)
+  recurringCron        String?                                @db.VarChar(120)
+  recurringUntil       DateTime?                              @db.Timestamptz(3)
+  recurringTimezone    String                                 @default("UTC") @db.VarChar(60)
+  recurringParentId    String?                                @db.Uuid
+  recurringInstanceKey String?                                @unique @db.VarChar(120)
+  nextRecurringAt      DateTime?                              @db.Timestamptz(3)
+  reminderSentAt       DateTime?                              @db.Timestamptz(3)
+  cancelledAt          DateTime?                              @db.Timestamptz(3)
+  cancellationReason   String?                                @db.Text
+  createdAt            DateTime                               @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                               @updatedAt @db.Timestamptz(3)
+
+  donor              User           @relation("DonorListings", fields: [donorId], references: [id], onDelete: Cascade)
+  organization       Organization?  @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  claims             Claim[]
+  impactRecords      ImpactRecord[]
+  recurringParent    Listing?       @relation("ListingRecurrence", fields: [recurringParentId], references: [id], onDelete: SetNull)
+  recurringInstances Listing[]      @relation("ListingRecurrence")
+
+  @@index([status, expiresAt])
+  @@index([status, pickupEnd])
+  @@index([donorId, status])
+  @@index([category, status])
+  @@index([organizationId])
+  @@index([nextRecurringAt])
+  @@index([createdAt])
+}
+
+model Claim {
+  id                 String      @id @default(uuid()) @db.Uuid
+  listingId          String      @db.Uuid
+  receiverId         String      @db.Uuid
+  quantity           Float       @db.DoublePrecision
+  status             ClaimStatus @default(PENDING)
+  pickupCodeHash     String      @unique @db.VarChar(64)
+  pickupCodeLast4    String      @db.VarChar(8)
+  note               String?     @db.Text
+  expiresAt          DateTime    @db.Timestamptz(3)
+  confirmedAt        DateTime?   @db.Timestamptz(3)
+  completedAt        DateTime?   @db.Timestamptz(3)
+  cancelledAt        DateTime?   @db.Timestamptz(3)
+  cancellationReason String?     @db.Text
+  createdAt          DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @db.Timestamptz(3)
+
+  listing      Listing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  receiver     User          @relation("ReceiverClaims", fields: [receiverId], references: [id], onDelete: Cascade)
+  reviews      Review[]
+  impactRecord ImpactRecord?
+
+  @@index([listingId, status])
+  @@index([receiverId, status])
+  @@index([status, expiresAt])
+  @@index([createdAt])
+}
+
+model Review {
+  id         String   @id @default(uuid()) @db.Uuid
+  claimId    String   @db.Uuid
+  reviewerId String   @db.Uuid
+  revieweeId String   @db.Uuid
+  rating     Int
+  comment    String?  @db.Text
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  claim    Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  reviewer User  @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewee User  @relation("Reviewee", fields: [revieweeId], references: [id], onDelete: Cascade)
+
+  @@unique([claimId, reviewerId])
+  @@index([revieweeId])
+}
+
+model Report {
+  id             String       @id @default(uuid()) @db.Uuid
+  reporterId     String       @db.Uuid
+  targetType     ReportTarget
+  targetId       String       @db.Uuid
+  reason         String       @db.VarChar(2000)
+  details        String?      @db.Text
+  status         ReportStatus @default(OPEN)
+  resolutionNote String?      @db.Text
+  resolvedById   String?      @db.Uuid
+  resolvedAt     DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  reporter   User  @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy User? @relation("Resolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@index([reporterId])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(180)
+  body      String?          @db.Text
+  payload   Json?
+  readAt    DateTime?        @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([createdAt])
+}
+
+model ImpactRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  claimId    String   @unique @db.Uuid
+  donorId    String   @db.Uuid
+  receiverId String   @db.Uuid
+  listingId  String?  @db.Uuid
+  kgSaved    Float    @db.DoublePrecision
+  mealsSaved Float    @db.DoublePrecision
+  co2Avoided Float    @db.DoublePrecision
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  claim    Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  donor    User     @relation("ImpactDonor", fields: [donorId], references: [id], onDelete: Cascade)
+  receiver User     @relation("ImpactReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  listing  Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  @@index([donorId, createdAt])
+  @@index([receiverId, createdAt])
+  @@index([createdAt])
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  tokenHash         String    @unique @db.VarChar(64)
+  familyId          String    @db.Uuid
+  expiresAt         DateTime  @db.Timestamptz(3)
+  revokedAt         DateTime? @db.Timestamptz(3)
+  replacedByTokenId String?   @db.Uuid
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+}
