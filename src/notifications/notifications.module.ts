@@ -6,13 +6,15 @@ import { NotificationsListener } from './notifications.listener.js';
 import { NotificationsProcessor } from './notifications.processor.js';
 import { NotificationsService } from './notifications.service.js';
 
+const queueEnabled = process.env.QUEUE_ENABLED !== 'false';
+
 @Module({
-  imports: [BullModule.registerQueue({ name: 'notifications' })],
+  imports: queueEnabled ? [BullModule.registerQueue({ name: 'notifications' })] : [],
   controllers: [NotificationsController],
   providers: [
     MailService,
     NotificationsListener,
-    NotificationsProcessor,
+    ...(queueEnabled ? [NotificationsProcessor] : []),
     NotificationsService,
   ],
 })

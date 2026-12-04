@@ -26,6 +26,8 @@ import { RedisModule } from './redis/redis.module.js';
 import { envValidationSchema } from './config/env.validation.js';
 import { configuration } from './config/configuration.js';
 
+const queueEnabled = process.env.QUEUE_ENABLED !== 'false';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -38,22 +40,28 @@ import { configuration } from './config/configuration.js';
     RedisModule,
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
-    BullModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const url = new URL(config.getOrThrow<string>('redis.url'));
-        const connection = {
-          host: url.hostname,
-          port: Number(url.port || 6379),
-          username: url.username || undefined,
-          password: url.password || undefined,
-          ...(url.protocol === 'rediss:' ? { tls: { serverName: url.hostname } } : {}),
-        };
-        return {
-          connection,
-        };
-      },
-    }),
+    ...(queueEnabled
+      ? [
+          BullModule.forRootAsync({
+            inject: [ConfigService],
+            useFactory: (config: ConfigService) => {
+              const url = new URL(config.getOrThrow<string>('redis.url'));
+              const connection = {
+                host: url.hostname,
+                port: Number(url.port || 6379),
+                username: url.username || undefined,
+                password: url.password || undefined,
+                ...(url.protocol === 'rediss:'
+                  ? { tls: { serverName: url.hostname } }
+                  : {}),
+              };
+              return {
+                connection,
+              };
+            },
+          }),
+        ]
+      : []),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

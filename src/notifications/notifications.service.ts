@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -23,7 +23,7 @@ export class NotificationsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @InjectQueue('notifications') private readonly queue: Queue,
+    @Optional() @InjectQueue('notifications') private readonly queue?: Queue,
   ) {}
 
   async getEmailRecipient(
@@ -62,19 +62,27 @@ export class NotificationsService {
     }
 
     let queued = false;
-    if (user.emailNotifs && user.email) {
-      await this.queue.add(
-        'notification-email',
-        {
-          notificationId: notification?.id ?? null,
-          userId,
-          type,
-          title,
-          body,
-        },
-        { jobId: `${userId}:${type}:${Date.now()}` },
-      );
-      queued = true;
+    if (user.emailNotifs && user.email && this.queue) {
+      try {
+        await this.queue.add(
+          'notification-email',
+          {
+            notificationId: notification?.id ?? null,
+            userId,
+            type,
+            title,
+            body,
+          },
+          { jobId: `${userId}:${type}:${Date.now()}` },
+        );
+        queued = true;
+      } catch (error) {
+        this.logger.warn(
+          `Failed to enqueue notification email for user ${userId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
     }
 
     return { notification, queued };
