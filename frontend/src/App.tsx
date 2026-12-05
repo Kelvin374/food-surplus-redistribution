@@ -16,6 +16,8 @@ import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import Profile from './pages/profile/Profile';
 import OrganizationPage from './pages/profile/Organization';
+import ReceiverBrowse from './pages/receiver/ReceiverBrowse';
+import ListingDetails from './pages/receiver/ListingDetails';
 
 import MyListings from './pages/listings/MyListings';
 import CreateListing from './pages/listings/CreateListing';
@@ -128,6 +130,8 @@ function AppContent() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/browse" element={<ReceiverBrowse />} />
+      <Route path="/browse/:id" element={<ListingDetails />} />
 
       <Route
         path="/*"

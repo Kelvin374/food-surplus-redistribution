@@ -9,6 +9,7 @@ import type {
   PaginatedListings,
   CreateListingData,
   UpdateListingData,
+  ListingSearchParams,
 } from '../types/listing';
 
 interface UploadFileResponse {
@@ -20,6 +21,22 @@ interface UploadFileResponse {
 }
 
 export const listingService = {
+  async searchListings(
+    params: ListingSearchParams,
+  ): Promise<PaginatedListings> {
+    const response = await api.get<ApiResponse<PaginatedListings>>(
+      '/listings',
+      {
+        params: {
+          ...params,
+          dietary: params.dietary?.join(','),
+        },
+      },
+    );
+
+    return response.data.data;
+  },
+
   async getMyListings(
     page = 1,
     limit = 20,

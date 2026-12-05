@@ -1,4 +1,4 @@
-
+import './Auth.css';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Leaf } from 'lucide-react';

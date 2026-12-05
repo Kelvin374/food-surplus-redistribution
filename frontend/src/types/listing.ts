@@ -49,6 +49,8 @@ export type Allergen =
   | 'SEAFOOD'
   | 'SESAME';
 
+export type ListingSortBy = 'distance' | 'expiry' | 'newest';
+
 export interface ListingDonor {
   id: string;
   name: string;
@@ -101,6 +103,18 @@ export interface ListingPagination {
   totalPages: number;
   hasNextPage: boolean;
   hasPreviousPage: boolean;
+}
+
+export interface ListingSearchParams {
+  lat: number;
+  lng: number;
+  radius?: number;
+  category?: FoodCategory;
+  dietary?: DietaryTag[];
+  q?: string;
+  sortBy?: ListingSortBy;
+  page?: number;
+  limit?: number;
 }
 
 export interface PaginatedListings {
