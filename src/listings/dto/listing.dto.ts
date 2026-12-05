@@ -191,19 +191,21 @@ export enum ListingSortBy {
 }
 
 export class SearchListingsDto extends PaginationQueryDto {
-  @ApiProperty({ example: -1.2921 })
+  @ApiPropertyOptional({ example: -1.2921 })
   @Type(() => Number)
   @IsNumber()
   @Min(-90)
   @Max(90)
-  lat!: number;
+  @IsOptional()
+  lat?: number;
 
-  @ApiProperty({ example: 36.8219 })
+  @ApiPropertyOptional({ example: 36.8219 })
   @Type(() => Number)
   @IsNumber()
   @Min(-180)
   @Max(180)
-  lng!: number;
+  @IsOptional()
+  lng?: number;
 
   @ApiPropertyOptional({
     example: 10,

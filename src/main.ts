@@ -35,8 +35,15 @@ async function bootstrap(): Promise<void> {
   );
 
   const corsOrigins = config.getOrThrow<string[]>('app.corsOrigins');
+  const nodeEnv = config.get<string>('app.env') ?? 'development';
   app.enableCors({
-    origin: corsOrigins.includes('*') ? true : corsOrigins,
+    origin: (origin, callback) => {
+      if (isAllowedCorsOrigin(origin, corsOrigins, nodeEnv)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     credentials: true,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
@@ -68,3 +75,41 @@ async function bootstrap(): Promise<void> {
 }
 
 void bootstrap();
+
+function isAllowedCorsOrigin(
+  origin: string | undefined,
+  allowed: string[],
+  env: string,
+): boolean {
+  if (!origin || allowed.includes('*') || allowed.includes(origin)) {
+    return true;
+  }
+  if (env === 'production') {
+    return false;
+  }
+  try {
+    const { hostname } = new URL(origin);
+    if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') {
+      return true;
+    }
+    const parts = hostname.split('.').map((part) => Number(part));
+    if (
+      parts.length !== 4 ||
+      parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)
+    ) {
+      return false;
+    }
+    const a = parts[0];
+    const b = parts[1];
+    if (a === undefined || b === undefined) {
+      return false;
+    }
+    return (
+      a === 10 ||
+      (a === 192 && b === 168) ||
+      (a === 172 && b >= 16 && b <= 31)
+    );
+  } catch {
+    return false;
+  }
+}

@@ -205,15 +205,17 @@ export class ClaimsService {
   }
 
   async listMine(
-    user: AuthUser,
+    user: AuthUser | undefined,
     dto: ClaimQueryDto,
   ): Promise<PaginatedResult<ClaimResponseDto>> {
     const where: Prisma.ClaimWhereInput =
-      user.role === Role.ADMIN
+      user?.role === Role.ADMIN
         ? {}
-        : user.role === Role.DONOR
+        : user?.role === Role.DONOR
           ? { listing: { donorId: user.id } }
-          : { receiverId: user.id };
+          : user
+            ? { receiverId: user.id }
+            : {};
 
     if (dto.status) where.status = dto.status;
 

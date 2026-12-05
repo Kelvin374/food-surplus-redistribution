@@ -1,10 +1,8 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  ImpactRecord,
-} from '../generated/prisma/client.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { ClaimCompletedEvent } from '../events/domain-events.js';
 
 const KG_PER_ITEM = 0.5;
@@ -90,6 +88,97 @@ export class ImpactService {
         mealsSaved: Number(totals._sum.mealsSaved ?? 0),
         co2Avoided: Number(totals._sum.co2Avoided ?? 0),
       },
+    };
+  }
+
+  async getMetrics(where: Prisma.ImpactRecordWhereInput = {}) {
+    const [aggregate, records, platform] = await Promise.all([
+      this.prisma.impactRecord.aggregate({
+        where,
+        _sum: { kgSaved: true, mealsSaved: true, co2Avoided: true },
+        _count: { _all: true },
+      }),
+      this.prisma.impactRecord.findMany({
+        where,
+        select: {
+          donorId: true,
+          receiverId: true,
+          kgSaved: true,
+          mealsSaved: true,
+          co2Avoided: true,
+          createdAt: true,
+          listing: { select: { category: true } },
+        },
+      }),
+      this.prisma.impactRecord.aggregate({
+        _sum: { kgSaved: true, mealsSaved: true, co2Avoided: true },
+      }),
+    ]);
+
+    const totals = {
+      kgSaved: Number(aggregate._sum.kgSaved ?? 0),
+      mealsSaved: Number(aggregate._sum.mealsSaved ?? 0),
+      co2Avoided: Number(aggregate._sum.co2Avoided ?? 0),
+    };
+    const byMonth = new Map<
+      string,
+      { period: string; kgSaved: number; mealsSaved: number; co2Avoided: number }
+    >();
+    const byCategory = new Map<
+      string,
+      { category: string; kgSaved: number; mealsSaved: number; count: number }
+    >();
+    const donors = new Set<string>();
+    const receivers = new Set<string>();
+
+    for (const record of records) {
+      donors.add(record.donorId);
+      receivers.add(record.receiverId);
+
+      const createdAt = new Date(record.createdAt);
+      const monthKey = `${createdAt.getUTCFullYear()}-${String(createdAt.getUTCMonth()).padStart(2, '0')}`;
+      const month = byMonth.get(monthKey) ?? {
+        period: createdAt.toLocaleString('en-US', {
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }),
+        kgSaved: 0,
+        mealsSaved: 0,
+        co2Avoided: 0,
+      };
+      month.kgSaved += Number(record.kgSaved);
+      month.mealsSaved += Number(record.mealsSaved);
+      month.co2Avoided += Number(record.co2Avoided);
+      byMonth.set(monthKey, month);
+
+      const category = record.listing?.category ?? 'OTHER';
+      const bucket = byCategory.get(category) ?? {
+        category,
+        kgSaved: 0,
+        mealsSaved: 0,
+        count: 0,
+      };
+      bucket.kgSaved += Number(record.kgSaved);
+      bucket.mealsSaved += Number(record.mealsSaved);
+      bucket.count += 1;
+      byCategory.set(category, bucket);
+    }
+
+    return {
+      totals,
+      platformTotals: {
+        kgSaved: Number(platform._sum.kgSaved ?? 0),
+        mealsSaved: Number(platform._sum.mealsSaved ?? 0),
+        co2Avoided: Number(platform._sum.co2Avoided ?? 0),
+      },
+      totalPickups: aggregate._count._all,
+      activeDonors: donors.size,
+      activeReceivers: receivers.size,
+      timeline: [...byMonth.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, point]) => point),
+      byCategory: [...byCategory.values()].sort((a, b) => b.kgSaved - a.kgSaved),
     };
   }
 
