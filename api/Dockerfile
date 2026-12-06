@@ -1,8 +1,5 @@
 # syntax=docker/dockerfile:1
 
-ARG DATABASE_URL
-ARG DIRECT_URL
-
 FROM node:22-bookworm-slim AS builder
 
 WORKDIR /app
@@ -10,14 +7,20 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
-ENV DATABASE_URL=${DATABASE_URL}
-ENV DIRECT_URL=${DIRECT_URL}
-RUN npm ci
+
+ARG DATABASE_URL
+ARG DIRECT_URL
+
+RUN DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/postgres}" \
+    DIRECT_URL="${DIRECT_URL:-}" \
+    npm ci
 
 COPY src ./src
 COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 
-RUN npx prisma generate && npm run build
+RUN DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/postgres}" \
+    DIRECT_URL="${DIRECT_URL:-}" \
+    npx prisma generate && npm run build
 
 FROM node:22-bookworm-slim AS production
 
