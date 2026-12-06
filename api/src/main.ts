@@ -84,6 +84,9 @@ function isAllowedCorsOrigin(
   if (!origin || allowed.includes('*') || allowed.includes(origin)) {
     return true;
   }
+  if (isAllowedFrontendOrigin(origin)) {
+    return true;
+  }
   if (env === 'production') {
     return false;
   }
@@ -108,6 +111,29 @@ function isAllowedCorsOrigin(
       a === 10 ||
       (a === 192 && b === 168) ||
       (a === 172 && b >= 16 && b <= 31)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The deployed frontend lives on Vercel (production domain plus per-deployment
+ * preview domains, which share the project-name prefix). Allow those origins
+ * in every environment so the frontend can reach the API even when the
+ * CORS_ORIGINS environment variable has not been updated yet. Set
+ * CORS_ORIGINS on the host (e.g. Render) to restrict this further.
+ */
+function isAllowedFrontendOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== 'https:') {
+      return false;
+    }
+    return (
+      url.hostname === 'food-surplus-redistribution.vercel.app' ||
+      (url.hostname.startsWith('food-surplus-redistribution-') &&
+        url.hostname.endsWith('.vercel.app'))
     );
   } catch {
     return false;

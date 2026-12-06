@@ -51,7 +51,9 @@ export function clearStoredAuth() {
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  // Render's free tier spins the API down when idle; the first request after
+  // a cold start can take ~50s while the instance wakes up.
+  timeout: 60000,
   headers: {
     Accept: 'application/json',
   },

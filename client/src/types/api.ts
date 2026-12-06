@@ -147,6 +147,8 @@ export interface Organization {
   location?: GeoLocation | null;
   status: OrganizationStatus;
   rejectionReason?: string | null;
+  reviewNote?: string | null;
+  reviewedAt?: string | null;
   ownerId: string;
   owner?: { id: string; name: string; email?: string };
   createdAt: string;
