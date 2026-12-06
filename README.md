@@ -1,173 +1,273 @@
 # Food Surplus Redistribution Platform
 
-Backend API for a food surplus redistribution platform aligned with UN Sustainable Development Goals **SDG 2 (Zero Hunger, Target 2.1)** and **SDG 12 (Responsible Consumption and Production, Target 12.3)**.
+A platform that connects donors with surplus food to people who can use it. It is aligned with the UN Sustainable Development Goals **SDG 2 (Zero Hunger, Target 2.1)** and **SDG 12 (Responsible Consumption and Production, Target 12.3)**.
 
-The platform enables donors to publish surplus food, receivers to discover and claim it nearby, and measures the environmental and social impact of each completed handover.
+Donors publish surplus food, receivers discover and claim it nearby, and the platform measures the environmental and social impact of each completed handover.
 
-## Architecture
+## Project Structure
 
-Built with **NestJS 12** (ESM-only), **Prisma 7** (PostgreSQL + PostGIS), **Redis/BullMQ** for queues, **JWT** authentication, **Helmet** and **CORS** security headers, **Swagger** API docs, and **Jest** for testing.
+```
+food-surplus-redistribution/
+├── api/              # Backend API (NestJS, Prisma, PostgreSQL)
+├── frontend/         # Web client (React, TypeScript, Vite)
+├── docker-compose.yml
+└── README.md
+```
 
-### Key Models
+## How It Works
 
-- **User** — Accounts with roles (DONOR/RECEIVER/VOLUNTEER/ADMIN), location tracking, suspension state
-- **Organization** — Donor/charity profiles with APPROVED/PENDING/REJECTED status, verified by admin
-- **Listing** — Surplus food postings with geospatial search (PostGIS ST_DWithin), recurring templates, expiry management
-- **Claim** — Receiver reservation with SHA-256 hashed pickup codes, concurrency-safe locking, no-show suspension
-- **Review** — 1-5 star ratings after completed pickups
-- **Report** — Moderation system for listings and users
-- **ImpactRecord** — kg saved, meals saved, CO2 avoided per completed claim
-- **RefreshToken** — Rotating refresh tokens with family-based revocation and reuse detection
+1. A **donor** registers, submits their organization, and waits for an admin to approve it.
+2. Once approved, the donor publishes a **listing** of surplus food.
+3. A **receiver** searches for listings near them and creates a **claim**.
+4. The claim gets a **pickup code**. The donor uses it to confirm and complete the pickup.
+5. When a claim is completed, an **impact record** is saved (kg of food saved, meals saved, CO2 avoided).
 
-### Core Features
+## Tech Stack
 
-- **Auth** — Registration, login, refresh token rotation, logout revoking all sessions
-- **Organizations** — Submit profiles for admin verification; only APPROVED organizations can publish listings
-- **Listings** — Create, update, cancel, and search surplus food using PostGIS geospatial queries
+**Backend (`api/`)**
+- NestJS 12 (ESM-only)
+- Prisma 7 with PostgreSQL + PostGIS
+- Redis and BullMQ for queues
+- JWT authentication, Helmet and CORS security headers
+- Swagger API documentation
+- Jest for testing
+
+**Frontend (`frontend/`)**
+- React 19 and TypeScript
+- Vite
+- React Router
+- Axios
+- Lucide React icons
+
+## Key Models
+
+- **User**: accounts with roles (DONOR, RECEIVER, VOLUNTEER, ADMIN), location tracking and suspension state
+- **Organization**: donor or charity profiles with APPROVED, PENDING or REJECTED status, verified by an admin
+- **Listing**: surplus food postings with geospatial search (PostGIS `ST_DWithin`), recurring templates and expiry management
+- **Claim**: a receiver's reservation with SHA-256 hashed pickup codes, concurrency-safe locking and no-show suspension
+- **Review**: 1-5 star ratings after completed pickups
+- **Report**: moderation system for listings and users
+- **ImpactRecord**: kg saved, meals saved and CO2 avoided per completed claim
+- **RefreshToken**: rotating refresh tokens with family-based revocation and reuse detection
+
+## Core Features
+
+- **Auth**: registration, login, refresh token rotation, and logout that revokes all sessions
+- **Organizations**: submit profiles for admin verification; only APPROVED organizations can publish listings
+- **Listings**: create, update, cancel and search surplus food using PostGIS geospatial queries
   - `ST_DWithin` for radius search
   - `ST_Distance` for sorting by proximity
-  - Filter by category, dietary tags, allergens
-  - Recurring listing templates via cron expressions
-  - Automatic expiry and expiration reminder cron jobs
-- **Claims** — Reserve, confirm, complete, and cancel pickups
-  - SHA-256 hashed pickup codes (last 4 characters shown as hint)
-  - Code rotation endpoint
+  - Filter by category, dietary tags and allergens
+  - Recurring listing templates using cron expressions
+  - Automatic expiry and expiry reminder cron jobs
+- **Claims**: reserve, confirm, complete and cancel pickups
+  - SHA-256 hashed pickup codes (the last 4 characters are shown as a hint)
+  - Pickup code rotation
   - Transactional locking with `SELECT ... FOR UPDATE`
-  - No-show suspension after N missed pickups
-  - Bulk claim threshold (>= 20 requires APPROVED organization)
-- **Reviews** — 1-5 star ratings after claim completion; admin report resolution system
-- **Notifications** — In-app notifications + email via BullMQ queue + nodemailer
-  - Event-driven: listing.created, claim.created, claim.completed, claim.expired, user.suspended
-  - Scheduled: expiry reminders (configurable hours before expiry)
-- **Impact** — Track kg/meals/CO2 saved; platform-wide summary metrics
-- **Admin** — User suspension/reactivation, organization approval/rejection, report resolution, platform metrics
+  - No-show suspension after repeated missed pickups
+  - Bulk claims (20 or more) require an APPROVED organization
+- **Reviews**: 1-5 star ratings after claim completion
+- **Notifications**: in-app notifications, plus email through a BullMQ queue and nodemailer
+  - Events: `listing.created`, `claim.created`, `claim.completed`, `claim.expired`, `user.suspended`
+  - Scheduled expiry reminders (configurable hours before expiry)
+- **Impact**: tracks kg, meals and CO2 saved, with platform-wide summary metrics
+- **Admin**: user suspension and reactivation, organization approval and rejection, report resolution, platform metrics
 
-### API Endpoints (selected)
+## API Endpoints (selected)
 
 | Path | Method | Auth | Description |
 |------|--------|------|-------------|
-| `/auth/register` | POST | Public | Register as donor/receiver/volunteer |
-| `/auth/login` | POST | Public | Login, return access/refresh token pair |
-| `/auth/refresh` | POST | Public | Rotate refresh token |
+| `/auth/register` | POST | Public | Register as donor, receiver or volunteer |
+| `/auth/login` | POST | Public | Log in and receive an access and refresh token pair |
+| `/auth/refresh` | POST | Public | Rotate the refresh token |
 | `/auth/logout` | POST | User | Revoke all sessions |
-| `/users/me` | GET | User | Get current user profile |
-| `/users/me` | PATCH | User | Update profile, location, preferences |
-| `/listings` | GET | Public | Search listings (geospatial + filters) |
-| `/listings/mine` | GET | DONOR | List donor's own listings |
-| `/listings` | POST | DONOR | Create a new listing (requires APPROVED org) |
+| `/users/me` | GET | User | Get the current user's profile |
+| `/users/me` | PATCH | User | Update profile, location and preferences |
+| `/listings` | GET | Public | Search listings (geospatial and filters) |
+| `/listings/mine` | GET | DONOR | List the donor's own listings |
+| `/listings` | POST | DONOR | Create a listing (requires an APPROVED organization) |
 | `/listings/:id` | GET | Public | Get one listing |
-| `/listings/:id` | PATCH | DONOR | Update own listing |
-| `/listings/:id` | DELETE | DONOR/ADMIN | Cancel listing + release claims |
-| `/claims` | GET | User/Donor/Admin | List claims for authenticated user |
-| `/claims` | POST | RECEIVER | Create a new claim |
-| `/claims/:id` | GET | Participant | Get one claim |
-| `/claims/:id` | POST | DONOR | Confirm claim |
-| `/claims/:id` | POST | DONOR | Complete claim (verify pickup code) |
-| `/claims/:id` | POST | RECEIVER/Donor/Admin | Cancel claim |
-| `/claims/:id/rotate` | POST | RECEIVER | Rotate pickup code |
+| `/listings/:id` | PATCH | DONOR | Update your own listing |
+| `/listings/:id` | DELETE | DONOR, ADMIN | Cancel a listing and release its claims |
+| `/claims` | GET | User | List claims. Receivers see their own, donors see claims on their listings, admins see all |
+| `/claims` | POST | RECEIVER, ADMIN | Create a claim |
+| `/claims/:id` | GET | User (participant) | Get one claim |
+| `/claims/:id/confirm` | POST | DONOR, ADMIN | Confirm a claim |
+| `/claims/:id/complete` | POST | DONOR, ADMIN | Complete a pickup using the pickup code |
+| `/claims/:id/cancel` | POST | RECEIVER, DONOR, ADMIN | Cancel a pending or confirmed claim |
+| `/claims/:id/rotate` | POST | RECEIVER, DONOR, ADMIN | Rotate the pickup code |
 | `/organizations` | GET | Public | List approved organizations |
-| `/organizations` | POST | DONOR | Submit organization for verification |
+| `/organizations` | POST | DONOR | Submit an organization for verification |
 | `/organizations/me` | GET | User | Get my organization |
-| `/organizations/me` | PATCH | User | Update own organization |
+| `/organizations/me` | PATCH | User | Update my organization |
 | `/admin/users` | GET | ADMIN | List users (filterable) |
-| `/admin/users/:id/suspend` | PATCH | ADMIN | Suspend user |
-| `/admin/reports/:id/resolve` | PATCH | ADMIN | Resolve/dismiss report |
+| `/admin/users/:id/suspend` | PATCH | ADMIN | Suspend a user |
+| `/admin/reports/:id/resolve` | PATCH | ADMIN | Resolve or dismiss a report |
 | `/impact/me` | GET | User | My impact records |
 | `/impact/summary` | GET | Public | Platform-wide impact summary |
 
-### Prerequisites
+The full and always up-to-date list is in the Swagger documentation (see [API Documentation](#api-documentation)).
 
-- **PostgreSQL 15+** with PostGIS extension (`CREATE EXTENSION IF NOT EXISTS postgis`)
-- **Redis** 7+ for BullMQ
-- **Node 20+** (tested on 22)
+## Prerequisites
+
+- **PostgreSQL 15+** with the PostGIS extension (`CREATE EXTENSION IF NOT EXISTS postgis`)
+- **Redis 7+** for BullMQ
+- **Node.js 20+** (tested on 22)
 - **npm 10+**
 
-### Environment Variables
+If you use Docker, you only need Docker Desktop. It provides PostgreSQL, PostGIS and Redis for you.
 
-See `.env.example` for all required variables. Key ones:
+## Environment Variables
 
-```
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/food_surplus?schema=public"
-DIRECT_URL="postgresql://postgres:postgres@localhost:5432/food_surplus?schema=public"
-REDIS_URL="redis://localhost:6379"
-JWT_ACCESS_SECRET="replace-with-a-long-random-access-secret-32chars"
-JWT_REFRESH_SECRET="replace-with-a-long-random-refresh-secret-32chars"
-CLOUDINARY_CLOUD_NAME=""       # optional; leave empty for local uploads
-SMTP_HOST=""                  # optional; leave empty for no email
-```
-
-### Docker Deployment
-
-See `docker-compose.yml` for a full-stack setup (Postgres+PostGIS, Redis, API).
+The backend reads its settings from a file called `.env` inside the `api/` folder. Create it by copying the example file:
 
 ```bash
-docker compose up -d
+cp api/.env.example api/.env
+```
+
+Then open `api/.env` and change the values you need.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DATABASE_URL`, `DIRECT_URL` | local PostgreSQL | Database connection |
+| `REDIS_URL` | `redis://localhost:6379` | Redis connection (queues and cache) |
+| `QUEUE_ENABLED` | `true` | Turns background queues on or off |
+| `PORT` | `3000` | Port the API runs on |
+| `PUBLIC_BASE_URL` | `http://localhost:3000` | Public address of the API |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | placeholder text | Secret keys for login tokens. **Change these** |
+| `JWT_ACCESS_EXPIRES_IN` | `15m` | How long an access token lasts |
+| `JWT_REFRESH_EXPIRES_IN` | `7d` | How long a refresh token lasts |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Websites allowed to call the API |
+| `THROTTLE_TTL_MS`, `THROTTLE_LIMIT` | `60000`, `120` | Rate limit: 120 requests per 60 seconds |
+| `BULK_CLAIM_THRESHOLD` | `20` | Claims this size or larger need an approved organization |
+| `NO_SHOW_SUSPENSION_THRESHOLD` | `3` | Missed pickups before a user is suspended |
+| `NO_SHOW_SUSPENSION_DAYS` | `7` | Length of the suspension in days |
+| `CO2_KG_PER_KG_FOOD` | `2.5` | kg of CO2 avoided per kg of food saved |
+| `KG_PER_MEAL` | `0.4` | kg of food counted as one meal |
+| `KG_PER_PORTION`, `KG_PER_ITEM`, `KG_PER_LITRE` | `0.4`, `0.5`, `1` | Used to convert listing units into kg |
+| `LISTING_EXPIRY_REMINDER_HOURS` | `2` | Hours before expiry to send a reminder |
+| `SEARCH_CACHE_TTL_SECONDS` | `60` | How long search results are cached |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | empty | Optional image hosting. Empty means local uploads |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | empty / `587` | Optional email settings. Empty means no emails are sent |
+| `MAX_UPLOAD_SIZE_BYTES` | `5242880` | Largest upload allowed (5 MB) |
+
+> Never commit your real `.env` file. Only `.env.example` belongs in Git.
+
+## Running with Docker
+
+This starts PostgreSQL with PostGIS, Redis and the API in one go.
+
+```bash
+cp api/.env.example api/.env
+docker compose up -d --build
 ```
 
 This will:
-1. Create and migrate the Postgres+PostGIS database
+1. Create and migrate the PostgreSQL + PostGIS database
 2. Start Redis
 3. Build and start the NestJS API on port 3000
 
-### Development
+To stop everything: `docker compose down`
+
+## Running Locally (without Docker)
+
+You need PostgreSQL with PostGIS and Redis running on your computer first.
+
+### Backend
 
 ```bash
-# Install
+cd api
+cp .env.example .env     # then edit .env if needed
 npm install
-
-# Run migrations
 npx prisma migrate deploy
-
-# Start dev server
 npm run start:dev
-
-# Run unit tests
-npm test
-
-# Run e2e tests
-npm run test:e2e
-
-# Generate Prisma client
-npm run prisma:generate
-
-# View database in Prisma Studio
-npm run prisma:studio
 ```
 
-### Testing
+The API runs at `http://localhost:3000`.
 
-All 13 unit tests pass, covering:
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite prints a local address, usually `http://localhost:5173`. Open it in your browser. The backend must be running at the same time.
+
+## Backend Scripts
+
+Run these from inside the `api/` folder.
+
+| Command | What it does |
+|---|---|
+| `npm run start:dev` | Start the development server |
+| `npm test` | Run unit tests |
+| `npm run test:e2e` | Run end-to-end tests (needs Docker, database and Redis) |
+| `npm run prisma:generate` | Generate the Prisma client |
+| `npm run prisma:studio` | Open Prisma Studio to view the database |
+
+## Frontend Scripts
+
+Run these from inside the `frontend/` folder.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm run build` | Type-check and build for production |
+| `npm run lint` | Check the code for problems |
+| `npm run preview` | Preview the production build locally |
+
+The frontend currently has no automated tests.
+
+## Testing
+
+Unit tests cover:
 
 - Crypto utilities (sha256, token generation, email normalization)
-- Pagination helpers (buildPaginationMeta, isUniqueConstraintError)
-- Recurrence utilities (isValidCron, nextCronDate)
+- Pagination helpers (`buildPaginationMeta`, `isUniqueConstraintError`)
+- Recurrence utilities (`isValidCron`, `nextCronDate`)
 - Claims service edge cases (quantity validation, transaction locking)
 - Auth service error handling (duplicate email, unknown user)
 
-Run with:
+Run them from the `api/` folder:
 
 ```bash
-npm test          # unit tests only
-npm run test:e2e  # e2e tests (requires Docker/DB/Redis)
+npm test            # unit tests only
+npm run test:e2e    # end-to-end tests (requires Docker, database and Redis)
 ```
 
-### API Documentation
+## API Documentation
 
 After starting the API, visit:
 
 - **Swagger UI**: `http://localhost:3000/docs`
 - **Health check**: `GET /health`
-- **API root**: `GET /` (returns name, version, SDG tags)
+- **API root**: `GET /` (returns name, version and SDG tags)
 
-### Roadmap / Known Limitations
+## Impact Calculation
 
-- Cloudinary integration requires setting `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
-- Email requires SMTP configuration; otherwise MailService logs warnings only
-- PostGIS GiST indexes are created in the initial migration; queries use `ST_DWithin`
-- Recurring listing cron runs every 10 minutes; precise timing depends on server clock
-- No-search cache invalidation on listing changes; TTL configurable via `SEARCH_CACHE_TTL_SECONDS`
-- File uploads default to local storage; set Cloudinary env vars for CDN uploads
+When a claim is completed, the platform records the food saved and works out the impact using these settings (see [Environment Variables](#environment-variables)):
 
-### License
+- **CO2 avoided** uses `CO2_KG_PER_KG_FOOD` (2.5 kg of CO2 per kg of food)
+- **Meals saved** uses `KG_PER_MEAL` (0.4 kg of food per meal)
+- Listings measured in portions, items or litres are converted to kg using `KG_PER_PORTION`, `KG_PER_ITEM` and `KG_PER_LITRE`
+
+## Configuration Notes
+
+- Cloudinary needs `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`. Without them, file uploads use local storage.
+- Email needs SMTP settings. Without them, the mail service only logs warnings.
+- PostGIS GiST indexes are created in the initial migration, and search queries use `ST_DWithin`.
+- The recurring listing cron job runs every 10 minutes. Exact timing depends on the server clock.
+- Search results are cached. The cache lifetime is set by `SEARCH_CACHE_TTL_SECONDS`.
+
+## Contributing
+
+1. Create a branch from `main`: `git checkout -b your-branch-name`
+2. Make your changes and commit them with a clear message
+3. Push your branch and open a Pull Request
+4. Ask a teammate to review before merging
+
+## License
 
 MIT

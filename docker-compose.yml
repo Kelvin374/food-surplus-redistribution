@@ -1,11 +1,11 @@
 services:
   api:
-    build: .
+    build: ./api
     image: food-surplus-redistribution-api
     ports:
       - "3000:3000"
     env_file:
-      - .env
+      - ./api/.env
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/food_surplus
       DIRECT_URL: postgresql://postgres:postgres@db:5432/food_surplus
