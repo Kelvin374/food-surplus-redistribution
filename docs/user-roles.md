@@ -6,7 +6,7 @@ Every account has one role. The role decides which actions the user can take.
 |---|---|---|
 | DONOR | Restaurants, shops, charities with surplus food | Publish food and hand it over |
 | RECEIVER | People or groups who need food | Find and claim food |
-| VOLUNTEER | Helpers | Not yet defined (see Open Questions) |
+| VOLUNTEER | Helpers | Can submit an organization (see Open Questions) |
 | ADMIN | Platform staff | Moderate users, organizations and reports |
 
 Anyone can register as a donor, receiver or volunteer. Admin accounts are not created through registration.
@@ -27,12 +27,12 @@ Anyone can register as a donor, receiver or volunteer. Admin accounts are not cr
 - Create a claim on a listing
 - See their own claims
 - Cancel a claim or rotate their pickup code
+- Submit an organization for verification (needed for claims of 20 or more)
 - Be suspended for 7 days after 3 missed pickups
-- A claim of 20 or more requires an APPROVED organization
 
 ## Volunteer
 
-Volunteers can register, but no endpoint is restricted to this role yet. See Open Questions.
+Volunteers can register and submit an organization (`POST /organizations`). No other endpoint is limited to this role. See Open Questions.
 
 ## Admin
 
@@ -46,14 +46,16 @@ Volunteers can register, but no endpoint is restricted to this role yet. See Ope
 ## Actions anyone can do (no login)
 
 - Search and view listings (`GET /listings`)
-- List approved organizations
+- View the public profile of an approved organization (`GET /organizations/:id`)
+- View a user's public profile (`GET /users/:id`)
 - See the platform-wide impact summary (`GET /impact/summary`)
 
 ## Actions for any logged-in user
 
-- View and update their profile (`/users/me`)
+- View and update their profile, and change their password (`/users/me`)
 - See their own impact records (`GET /impact/me`)
-- Log out, which ends all of their sessions
+- See and manage their notifications
+- Log out
 
 ## Typical flow
 
@@ -69,7 +71,7 @@ Volunteers can register, but no endpoint is restricted to this role yet. See Ope
 
 These need an answer from the developers. They are also listed in `known-issues.md`.
 
-- What can a VOLUNTEER do?
+- What can a VOLUNTEER do, apart from submitting an organization?
 - How is the first ADMIN account created?
 - What is the order of "confirm" and "complete" on a claim?
-- Who can leave a review after a completed pickup?
+- Who can leave a review or report, and who can upload files?
