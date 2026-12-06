@@ -10,9 +10,19 @@ Donors publish surplus food, receivers discover and claim it nearby, and the pla
 food-surplus-redistribution/
 ├── api/              # Backend API (NestJS, Prisma, PostgreSQL)
 ├── frontend/         # Web client (React, TypeScript, Vite)
+├── docs/             # Project documentation
 ├── docker-compose.yml
 └── README.md
 ```
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [Setup guide](docs/setup-guide.md) | Step-by-step setup and troubleshooting |
+| [API reference](docs/api-reference.md) | Every endpoint and who can use it |
+| [User roles](docs/user-roles.md) | What each role can do |
+| [Known issues](docs/known-issues.md) | Open bugs and questions for the team |
 
 ## How It Works
 
@@ -52,7 +62,7 @@ food-surplus-redistribution/
 
 ## Core Features
 
-- **Auth**: registration, login, refresh token rotation, and logout that revokes all sessions
+- **Auth**: registration, login, refresh token rotation, and logout (one session or all sessions)
 - **Organizations**: submit profiles for admin verification; only APPROVED organizations can publish listings
 - **Listings**: create, update, cancel and search surplus food using PostGIS geospatial queries
   - `ST_DWithin` for radius search
@@ -66,52 +76,36 @@ food-surplus-redistribution/
   - Transactional locking with `SELECT ... FOR UPDATE`
   - No-show suspension after repeated missed pickups
   - Bulk claims (20 or more) require an APPROVED organization
-- **Reviews**: 1-5 star ratings after claim completion
+- **Reviews and reports**: 1-5 star ratings after claim completion, and reports for listings and users
 - **Notifications**: in-app notifications, plus email through a BullMQ queue and nodemailer
   - Events: `listing.created`, `claim.created`, `claim.completed`, `claim.expired`, `user.suspended`
   - Scheduled expiry reminders (configurable hours before expiry)
+- **Files**: validated image uploads
 - **Impact**: tracks kg, meals and CO2 saved, with platform-wide summary metrics
 - **Admin**: user suspension and reactivation, organization approval and rejection, report resolution, platform metrics
 
-## API Endpoints (selected)
+## API Endpoints
 
-| Path | Method | Auth | Description |
-|------|--------|------|-------------|
-| `/auth/register` | POST | Public | Register as donor, receiver or volunteer |
-| `/auth/login` | POST | Public | Log in and receive an access and refresh token pair |
-| `/auth/refresh` | POST | Public | Rotate the refresh token |
-| `/auth/logout` | POST | User | Revoke all sessions |
-| `/users/me` | GET | User | Get the current user's profile |
-| `/users/me` | PATCH | User | Update profile, location and preferences |
-| `/listings` | GET | Public | Search listings (geospatial and filters) |
-| `/listings/mine` | GET | DONOR | List the donor's own listings |
-| `/listings` | POST | DONOR | Create a listing (requires an APPROVED organization) |
-| `/listings/:id` | GET | Public | Get one listing |
-| `/listings/:id` | PATCH | DONOR | Update your own listing |
-| `/listings/:id` | DELETE | DONOR, ADMIN | Cancel a listing and release its claims |
-| `/claims` | GET | User | List claims. Receivers see their own, donors see claims on their listings, admins see all |
-| `/claims` | POST | RECEIVER, ADMIN | Create a claim |
-| `/claims/:id` | GET | User (participant) | Get one claim |
-| `/claims/:id/confirm` | POST | DONOR, ADMIN | Confirm a claim |
-| `/claims/:id/complete` | POST | DONOR, ADMIN | Complete a pickup using the pickup code |
-| `/claims/:id/cancel` | POST | RECEIVER, DONOR, ADMIN | Cancel a pending or confirmed claim |
-| `/claims/:id/rotate` | POST | RECEIVER, DONOR, ADMIN | Rotate the pickup code |
-| `/organizations` | GET | Public | List approved organizations |
-| `/organizations` | POST | DONOR | Submit an organization for verification |
-| `/organizations/me` | GET | User | Get my organization |
-| `/organizations/me` | PATCH | User | Update my organization |
-| `/admin/users` | GET | ADMIN | List users (filterable) |
-| `/admin/users/:id/suspend` | PATCH | ADMIN | Suspend a user |
-| `/admin/reports/:id/resolve` | PATCH | ADMIN | Resolve or dismiss a report |
-| `/impact/me` | GET | User | My impact records |
-| `/impact/summary` | GET | Public | Platform-wide impact summary |
+The full list of endpoints, with who can use each one, is in [docs/api-reference.md](docs/api-reference.md). You can also try them in Swagger at `http://localhost:3000/docs`.
 
-The full and always up-to-date list is in the Swagger documentation (see [API Documentation](#api-documentation)).
+| Group | Base path | What it covers |
+|---|---|---|
+| Auth | `/auth` | Register, log in, refresh token, log out |
+| Users | `/users` | Profile, password, public profiles |
+| Organizations | `/organizations` | Submit and view organizations |
+| Listings | `/listings` | Search, create, update and cancel surplus food |
+| Claims | `/claims` | Create, confirm, complete, cancel, rotate pickup code |
+| Reviews and reports | `/reviews` | Ratings and moderation reports |
+| Notifications | `/notifications` | In-app notifications |
+| Impact | `/impact` | kg, meals and CO2 saved |
+| Files | `/files` | Image upload |
+| Admin | `/admin` | Users, organizations, reports, metrics |
+| General | `/` and `/health` | API information and health check |
 
 ## Prerequisites
 
 - **PostgreSQL 15+** with the PostGIS extension (`CREATE EXTENSION IF NOT EXISTS postgis`)
-- **Redis 7+** for BullMQ
+- **Redis 7+** for BullMQ (not needed if `QUEUE_ENABLED=false`)
 - **Node.js 20+** (tested on 22)
 - **npm 10+**
 
@@ -125,7 +119,7 @@ The backend reads its settings from a file called `.env` inside the `api/` folde
 cp api/.env.example api/.env
 ```
 
-Then open `api/.env` and change the values you need.
+Then open `api/.env` and change the values you need. The team shares a hosted database, so ask the lead developer for the real values. Never put real values in the README or in Git.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -171,19 +165,20 @@ To stop everything: `docker compose down`
 
 ## Running Locally (without Docker)
 
-You need PostgreSQL with PostGIS and Redis running on your computer first.
+For a full walkthrough, see the [setup guide](docs/setup-guide.md).
 
 ### Backend
 
 ```bash
 cd api
-cp .env.example .env     # then edit .env if needed
+cp .env.example .env     # then add the values from the lead developer
 npm install
-npx prisma migrate deploy
 npm run start:dev
 ```
 
 The API runs at `http://localhost:3000`.
+
+If you use your own empty local database, run `npx prisma migrate deploy` once before starting. Do **not** run it on the team's shared database unless the lead developer says so.
 
 ### Frontend
 
