@@ -1,39 +1,33 @@
 # Contributions
 
-*Note: Each team member should add an entry describing what they personally built for this capstone project. Entries should be specific and describe the features, modules, or components they developed from scratch or significantly enhanced.*
+This log is based on the repository's commit history and pull requests. Each member should review their own entry and correct or extend it before submission, since the log is used together with the peer evaluations.
 
-## Team Member Contributions
+## Kelvin374
 
-### Member 1 - [Name]
-- **Built the core API architecture** using NestJS 12
-- **Implemented authentication system** with JWT access/refresh tokens, passport strategy, and role-based access control
-- **Created database schema** with Prisma ORM for PostgreSQL, including all models (User, Listing, Claim, Organization, etc.)
-- **Implemented spatial search functionality** with geocoding and latitude/longitude filtering
-- **Set up CI/CD pipeline** with Docker multi-stage builds and Render/Vercel deployment configuration
+Role: Backend, integration and deployment lead .
 
-### Member 2 - [Name]
-- **Developed the frontend client** using React 18 + Vite 5
-- **Designed and implemented UI/UX** with TailwindCSS 3, creating responsive pages for Home, Listings, Claims, Auth, and Profile
-- **Integrated Leaflet maps** with marker clustering for location-based viewing of food surplus listings
-- **Built form components** with React Hook Form and Zod validation for listing creation/editing
-- **Implemented impact tracking UI** showing CO2 savings calculations
+Built the NestJS backend: the Prisma schema and migrations, application bootstrap, the notifications module, authentication, listings with PostGIS search, claims, organisations, reviews, impact and admin modules, and the seed script with known test pickup codes. Integrated the frontend modules into the shared client/ folder and restructured the repository into api/ and client/. Fixed the listings loading bug caused by an early return in the query parameter loop, and the Organization type error. Deployed the backend to Render and the frontend to Vercel, fixed the Dockerfile so prisma generate works during the build, and connected the two with the Vercel rewrite and CORS configuration. Wrote the unit and end-to-end tests and the project documentation.
 
-### Member 3 - [Name]
-- **Developed the claims and notifications system**
-- **Implemented BullMQ background job processing** for claim notifications and expired claims cleanup
-- **Created the organization verification workflow** with review and approval flow
-- **Built the impact calculation engine** computing CO2 savings based on food quantities donated
-- **Set up Redis caching** for improved API performance and listing data
+Commits: initial commit, schema and bootstrap, frontend modules, folder restructure, Dockerfile fixes, Vercel and Render connection, documentation and tests (14 commits on main).
 
-### Member 4 - [Name]
-- **Built the testing suite** with Jest 30
-- **Wrote unit tests** for API guards, pipes, and validators
-- **Created e2e tests** for critical user flows: registration → login → listing creation → claim
-- **Implemented test coverage** for the riskiest logic (listings API pagination, auth middleware, claim processing)
-- **Set up Vitest configuration** and test environment variables
+## Zaina Joy
 
----
+Role: Donor frontend.
 
-*Total team members: 4*
-*Project duration: [Course period]*
-*UN Sustainable Development Goals addressed: SDG 2 (Zero Hunger), SDG 12 (Responsible Consumption and Production)*
+Built the donor experience in pull request #1 (feat/donor-frontend): login and registration pages, the donor dashboard, create, edit and list-my-listings pages, the organisation verification page, the profile page, shared UI components (buttons, inputs, status badges, layout), the authentication context, and the service layer for auth, listings, organisations and users. The pull request was merged on 5 December 2026. [Confirm whether the merge commit author JOY ONGARO is the same person and add any other work.]
+
+## ruthie-jk
+
+Role: Receiver frontend .
+
+Built the receiver experience: the browse page and listing details page with their styles, the claim service and claim types, and updates to the login and registration pages. The work is in the commit "Build receiver browsing and claim experience" on 6 December 2026. [Add anything else you built, and whether it was reviewed through a pull request.]
+
+## Queenbean Mary
+
+Role: Documentation and repository structure [confirm role].
+
+Moved the backend files into the api/ folder and updated the docker-compose paths to match (branch restructure-api-folder, 2 commits). On the docs/update-readme branch, rewrote the README for the api and frontend structure and added a setup guide with known issues, a user roles section and an API reference (4 commits). [Confirm that the GitHub username jebet0002 belongs to this person, and add anything else built. Note that neither branch appears to be merged into main yet.]
+
+## Collaboration Notes
+
+The team used feature branches (feat/donor-frontend, restructure-api-folder, docs/update-readme and test), and the donor frontend was merged through pull request #1. Much of the later work was committed directly to main, and the other two branches have not yet been merged through pull requests.

@@ -1,77 +1,52 @@
-# Deployment Documentation
+# Deployment Guide
 
-## Frontend Deployment (Vercel)
+This document records how HarvestBridge was deployed and the problems we resolved. Production runs from the main branch: the API as a Docker service on Render, the frontend on Vercel, and the database on Supabase (PostgreSQL with PostGIS).
 
-### Steps Taken
-1. Connected GitHub repository to Vercel project
-2. Set framework preset to "Vite"
-3. Configured build settings:
-   - **Root Directory**: `client`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-4. Added environment variables in Vercel Dashboard:
-   - `DATABASE_URL`: `postgresql://[YOUR_SUPABASE_PROJECT_DB]:5432/postgres`
-   - `DIRECT_URL`: `postgresql://[YOUR_SUPABASE_PROJECT_DB_DIRECT]:5432/postgres`
-5. Enabled "Preview Deployments" for feature branches
-6. Set production branch to `main`
+Frontend: https://food-surplus-redistribution-kfadak4be.vercel.app
+Backend: https://food-surplus-redistribution.onrender.com
 
-### Issues Resolved
-- **DATABASE_URL not available during build**: Added `ARG DATABASE_URL` and `ARG DIRECT_URL` as build arguments in `api/Dockerfile`, and set `ENV DATABASE_URL=${DATABASE_URL}` and `ENV DIRECT_URL=${DIRECT_URL}` before `npm ci` step
-- **Vercel initially detected Next.js framework**: Changed framework preset from default to "Vite" and set root directory to `client/`
-- **Client folder vs frontend folder**: Repository uses `client/` directory structure (Vite/React) instead of `frontend/` (Next.js)
+## 1. Database (Supabase)
 
-### Live URL
-- **https://food-surplus-redistribution-kfadak4be.vercel.app**
+We created a Supabase project and enabled PostGIS. We use two connection strings: DATABASE_URL, the pooled string used by the running API, and DIRECT_URL, the session pooler string (host ending in pooler.supabase.com, port 5432) used by Prisma migrations and the seed. Migrations were applied from a developer machine with npx prisma migrate deploy, and demo data was loaded with npm run seed.
 
-## Backend Deployment (Render)
+## 2. Backend (Render, api/)
 
-### Steps Taken
-1. Created new Web Service on Render
-2. Connected GitHub repository, selecting `main` branch
-3. Set build command: `npm ci`
-4. Set start command: `node dist/main.js`
-5. Added environment variables in Render Dashboard:
-   - `DATABASE_URL`: `postgresql://[YOUR_SUPABASE_PROJECT_DB]:5432/postgres`
-   - `DIRECT_URL`: `postgresql://[YOUR_SUPABASE_PROJECT_DB_DIRECT]:5432/postgres`
-   - `JWT_ACCESS_SECRET`: `[YOUR_JWT_ACCESS_SECRET_32_CHARS]`
-   - `JWT_REFRESH_SECRET`: `[YOUR_JWT_REFRESH_SECRET_32_CHARS]`
-   - `QUEUE_ENABLED`: `false`
-   - `PORT`: `3000`
-6. Set up PostgreSQL database service (postgis/postgis:16-3.4)
-7. Set up Redis service (redis:7-alpine)
-8. Configured domain and HTTPS
+The service is a Render Web Service connected to the GitHub repository (main branch), built from api/Dockerfile with Root Directory set to api. Environment variables are set in the Render dashboard and are never committed: DATABASE_URL, DIRECT_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, CORS_ORIGINS (the deployed frontend origin plus http://localhost:5173), QUEUE_ENABLED=false (no Redis on the free plan), and the Cloudinary and SMTP values. Render supplies PORT. We confirmed the deployment by opening /health and /docs.
 
-### Dockerfile Fix
-- Modified `api/Dockerfile` to accept `DATABASE_URL` and `DIRECT_URL` as build arguments
-- Added environment variable declarations before `npm ci` step to enable `prisma generate` during build
-- Changed from `RUN npm ci` to first setting env vars, then running `npm ci`
+The Dockerfile is a two-stage build. The build stage accepts DATABASE_URL and DIRECT_URL as build arguments, falling back to a placeholder URL, so that prisma generate can run; the generate step never connects to the database. The production stage copies the build output and runs node dist/main.js.
 
-### Live URL
-- API endpoint deployed on Render (URL configured in service settings)
+## 3. Frontend (Vercel, client/)
 
-## API Deployment (Docker)
+The Vercel project uses Root Directory client, the Vite framework preset, build command npm run build and output directory dist. The frontend reads its API address from VITE_API_BASE_URL, which Vite embeds at build time, so the project must be redeployed after the variable changes. Only the API address belongs here: database URLs and secrets must never be added to the frontend project.
 
-### Steps Taken
-1. Built Docker image with build arguments:
-   ```bash
-   docker build --build-arg DATABASE_URL="postgresql://..." --build-arg DIRECT_URL="postgresql://..."
-   ```
-2. Pushes image to container registry
-3. Render auto-builds from GitHub on every `main` push
-4. `docker-compose.yml` orchestrates api, db, and redis services
+client/vercel.json contains two rewrites. Requests to /backend/* are forwarded to the Render backend, and every other path returns index.html so that refreshing a client-side route such as /claims does not give a 404. VITE_API_BASE_URL can therefore be either the full Render URL (which requires the Vercel origin in the backend's CORS_ORIGINS) or /backend (which goes through the rewrite and avoids CORS).
 
-### Issues Fixed During Development
-- **PrismaConfigEnvError**: Dockerfile now passes DATABASE_URL as env var before prisma generate
-- **Git push branch conflict**: Force-pushed local test branch to remote, then merged into main
-- **Listings API forEach loop**: Fixed return condition in `client/src/api/services.ts` line 229 to skip `status` key without exiting entire loop
+## 4. Verification
 
-## Database Migrations
-- Initial schema migration: `20261204120000_init`
-- Added expires and reminder fields: `20261204120000_add_expires_and_reminder`
-- Run migrations: `npx prisma migrate deploy` or via Docker Compose `command: ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]`
+After each deployment we opened the live frontend, signed in with a seeded account while watching the browser network tab, and checked that requests reached the Render backend and returned 200. We then walked through every user flow: register, login, organisation submission and admin approval, listing creation, discovery, claim, confirm, complete with pickup code, cancel, notifications and impact dashboard.
 
-## Rollback Procedure
-1. `git checkout main` to previous stable commit
-2. `docker-compose down` to stop services
-3. `docker-compose up -d` to restart with previous image
-4. Verify API health at `/health` endpoint
+## 5. Issues Encountered and How We Fixed Them
+
+The Docker build failed at npm ci with a PrismaConfigEnvError. The postinstall script runs prisma generate and prisma.config.ts requires DATABASE_URL, which does not exist during a Docker build. We added DATABASE_URL and DIRECT_URL build arguments to api/Dockerfile and gave DATABASE_URL a placeholder fallback. This took three commits to settle.
+
+The Vercel project did not find the frontend. The repository holds api/ and client/ side by side, and Vercel builds from the repository root by default. We set Root Directory to client and chose the Vite preset after Vercel first detected a different framework.
+
+The frontend originally lived in a folder called frontend and was moved to client to match the submission structure ("updated the folder structure" commit).
+
+The seed script could not reach the database from our network. The direct Supabase host only works over IPv6, so we pointed DIRECT_URL at the session pooler instead.
+
+Only two listings appeared in the interface even though the database held more than twenty. The cause was in listingsApi.list in client/src/api/services.ts, where a return statement inside a forEach callback ended the whole loop when it reached the status parameter, so lat, lng, radius and page were never sent. The condition now skips only the status key, and the loop continues.
+
+The admin page failed to compile because several JSX .map() expressions were missing their opening brace. We wrapped each one as {(data || []).map(...)}. A TypeScript build error caused by missing reviewNote and reviewedAt fields on the Organization type was fixed in a separate commit.
+
+The browser blocked requests from the deployed frontend to the backend until the CORS configuration allowed the exact Vercel origin. The /backend rewrite in vercel.json is the second route we added to avoid the problem.
+
+The free Render plan puts the service to sleep when idle. We raised the Axios timeout to 60 seconds and open the backend a few minutes before demonstrations.
+
+## 6. Redeploying
+
+Pushing to main triggers a rebuild on both Render and Vercel. After changing VITE_API_BASE_URL, redeploy the frontend manually. After changing backend variables, Render redeploys on save. Run npx prisma migrate deploy from a developer machine against the session pooler whenever a new migration is added, and re-run npm run seed before demonstrations because seeded listings expire.
+
+## 7. Rollback
+
+Redeploy a previous successful deployment from the Vercel Deployments list or the Render Events list, or revert the offending commit on main and push.
