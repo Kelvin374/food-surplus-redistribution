@@ -2,7 +2,7 @@
 
 HarvestBridge connects food donors (restaurants, bakeries, supermarkets, caterers) with receivers (food banks, shelters, community groups and individuals) so that surplus food reaches people instead of landfill. It supports UN SDG 2 (Zero Hunger) and SDG 12 (Responsible Consumption and Production).
 
-Live frontend: https://food-surplus-redistribution-kfadak4be.vercel.app
+Live frontend: https://food-surplus-redistribution.vercel.app/
 Live backend: https://food-surplus-redistribution.onrender.com (health check at /health, Swagger docs at /docs)
 Repository: https://github.com/Kelvin374/food-surplus-redistribution
 
